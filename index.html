@@ -1,0 +1,1303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BSC · Corpus Metadata Interface</title>
+  <style>
+    /* ── Reset & Variables ───────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:       #f0f2f5;
+      --surface:  #ffffff;
+      --border:   #d0d7de;
+      --blue:     #0969da;
+      --blue-lt:  #dbeafe;
+      --green:    #1a7f37;
+      --green-lt: #dcfce7;
+      --red:      #cf222e;
+      --red-lt:   #fee2e2;
+      --yellow-lt:#fef9c3;
+      --text:     #1f2328;
+      --muted:    #57606a;
+      --tag-bg:   #dbeafe;
+      --tag-text: #1e40af;
+      --radius:   6px;
+      --shadow:   0 1px 3px rgba(0,0,0,.12), 0 1px 2px rgba(0,0,0,.08);
+    }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+           font-size: 14px; background: var(--bg); color: var(--text); line-height: 1.5; }
+
+    /* ── Layout ──────────────────────────────────────────────────── */
+    .page { max-width: 900px; margin: 0 auto; padding: 24px 16px 64px; }
+    header { margin-bottom: 24px; }
+    header h1 { font-size: 22px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    header p  { color: var(--muted); margin-top: 4px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+            padding: 20px; margin-bottom: 16px; box-shadow: var(--shadow); }
+    .card h2 { font-size: 14px; font-weight: 600; color: var(--muted); text-transform: uppercase;
+               letter-spacing: .05em; margin-bottom: 14px; }
+
+    /* ── Form Fields ─────────────────────────────────────────────── */
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-weight: 600; margin-bottom: 4px; font-size: 13px; }
+    .field label .req { color: var(--red); }
+    .field small, .field .hint { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
+    input[type=text], input[type=url], input[type=number], input[type=password],
+    input[type=date], select, textarea {
+      width: 100%; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius);
+      font-size: 13px; background: var(--surface); color: var(--text); transition: border-color .15s;
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-lt); }
+    input.error, select.error, textarea.error { border-color: var(--red); background: var(--red-lt); }
+    input[readonly] { background: #f6f8fa; color: var(--muted); cursor: default; }
+    textarea { resize: vertical; min-height: 70px; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+
+    /* ── Tabs ────────────────────────────────────────────────────── */
+    .tab-nav { display: flex; gap: 2px; border-bottom: 2px solid var(--border); margin-bottom: 20px; flex-wrap: wrap; }
+    .tab-btn { background: none; border: none; padding: 8px 14px; cursor: pointer; font-size: 13px;
+               color: var(--muted); border-bottom: 3px solid transparent; margin-bottom: -2px;
+               border-radius: var(--radius) var(--radius) 0 0; transition: all .15s; }
+    .tab-btn:hover { color: var(--text); background: var(--bg); }
+    .tab-btn.active { color: var(--blue); border-bottom-color: var(--blue); font-weight: 600; }
+    .tab-btn.has-error::after { content: ' ●'; color: var(--red); font-size: 10px; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* ── Multi-Select ────────────────────────────────────────────── */
+    .ms-wrap { position: relative; }
+    .ms-trigger { width: 100%; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius);
+                  background: var(--surface); text-align: left; cursor: pointer; font-size: 13px;
+                  display: flex; justify-content: space-between; align-items: center; transition: border-color .15s; }
+    .ms-trigger:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-lt); }
+    .ms-trigger.error { border-color: var(--red); background: var(--red-lt); }
+    .ms-trigger .arrow { color: var(--muted); }
+    .ms-dropdown { display: none; position: absolute; z-index: 100; background: var(--surface);
+                   border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
+                   width: 100%; max-height: 260px; overflow-y: auto; top: calc(100% + 4px); left: 0; }
+    .ms-dropdown.open { display: block; }
+    .ms-search { width: calc(100% - 16px); margin: 8px; padding: 5px 8px; border: 1px solid var(--border);
+                 border-radius: var(--radius); font-size: 12px; }
+    .ms-option { display: flex; align-items: center; gap: 8px; padding: 6px 12px; cursor: pointer; }
+    .ms-option:hover { background: var(--blue-lt); }
+    .ms-option input { width: 14px; height: 14px; cursor: pointer; flex-shrink: 0; }
+    .ms-option label { cursor: pointer; font-size: 13px; }
+    .ms-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; min-height: 4px; }
+    .tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 12px;
+           background: var(--tag-bg); color: var(--tag-text); font-size: 12px; font-weight: 500; }
+    .tag button { background: none; border: none; cursor: pointer; color: var(--tag-text);
+                  font-size: 14px; line-height: 1; padding: 0; opacity: .7; }
+    .tag button:hover { opacity: 1; }
+
+    /* ── Identifier Preview ──────────────────────────────────────── */
+    .id-preview { background: #f6f8fa; border: 1px dashed var(--border); border-radius: var(--radius);
+                  padding: 10px 14px; margin-top: 12px; }
+    .id-preview h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+    .id-preview code { font-size: 14px; font-weight: 600; word-break: break-all; }
+
+    /* ── Dynamic sections ────────────────────────────────────────── */
+    .conditional { display: none; padding: 12px; background: #f6f8fa; border: 1px solid var(--border);
+                   border-radius: var(--radius); margin-top: 8px; }
+    .conditional.show { display: block; }
+    .scripts-list { display: flex; flex-direction: column; gap: 6px; }
+    .script-row { display: flex; gap: 6px; }
+    .script-row input { flex: 1; }
+    .btn-icon { padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius);
+                background: var(--surface); cursor: pointer; font-size: 13px; color: var(--muted); }
+    .btn-icon:hover { background: var(--bg); color: var(--text); }
+    .lang-meta-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    .lang-meta-table th { text-align: left; padding: 6px 8px; background: #f6f8fa; font-size: 12px;
+                           text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    .lang-meta-table td { padding: 5px 8px; border-top: 1px solid var(--border); }
+    .lang-code { font-weight: 600; color: var(--tag-text); background: var(--tag-bg);
+                 padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+
+    /* ── Action Bar ──────────────────────────────────────────────── */
+    .action-bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: flex-end;
+                  padding: 16px 0; }
+    .btn { padding: 8px 18px; border-radius: var(--radius); font-size: 13px; font-weight: 600;
+           cursor: pointer; transition: all .15s; border: 1px solid transparent; }
+    .btn-outline { background: var(--surface); border-color: var(--border); color: var(--text); }
+    .btn-outline:hover { background: var(--bg); }
+    .btn-primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .btn-primary:hover { background: #0860ca; }
+    .btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+
+    /* ── Modal ───────────────────────────────────────────────────── */
+    .modal { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: flex;
+             align-items: flex-start; justify-content: center; padding: 40px 16px; z-index: 200; }
+    .modal.hidden { display: none; }
+    .modal-box { background: var(--surface); border-radius: var(--radius); width: 100%; max-width: 700px;
+                 max-height: 80vh; display: flex; flex-direction: column; box-shadow: 0 8px 24px rgba(0,0,0,.2); }
+    .modal-header { display: flex; justify-content: space-between; align-items: center;
+                    padding: 14px 18px; border-bottom: 1px solid var(--border); }
+    .modal-header h2 { font-size: 15px; }
+    .modal-close { background: none; border: none; font-size: 20px; cursor: pointer; color: var(--muted); }
+    .modal-body { overflow-y: auto; padding: 16px 18px; flex: 1; }
+    .modal-body pre { background: #f6f8fa; border: 1px solid var(--border); border-radius: var(--radius);
+                      padding: 14px; font-size: 12px; overflow-x: auto; white-space: pre-wrap; word-break: break-word; }
+    .modal-footer { display: flex; gap: 8px; padding: 14px 18px; border-top: 1px solid var(--border); justify-content: flex-end; }
+
+    /* ── Alert / Status ──────────────────────────────────────────── */
+    .alert { padding: 10px 14px; border-radius: var(--radius); font-size: 13px; margin-bottom: 12px; }
+    .alert-error  { background: var(--red-lt);    border: 1px solid #fca5a5; color: #991b1b; }
+    .alert-success{ background: var(--green-lt);  border: 1px solid #86efac; color: #14532d; }
+    .alert-info   { background: var(--yellow-lt); border: 1px solid #fde047; color: #713f12; }
+    .alert ul { margin: 6px 0 0 18px; }
+    .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,.4);
+               border-top-color: #fff; border-radius: 50%; animation: spin .6s linear infinite; vertical-align: middle; margin-right: 6px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #status-container { min-height: 10px; }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <!-- ── Header ─────────────────────────────────────────────────── -->
+  <header>
+    <h1>🗄 Corpus Metadata Interface</h1>
+    <p>Register structured metadata for BSC corpus management — replaces the offline CLI tool.</p>
+  </header>
+
+  <!-- ── Status ────────────────────────────────────────────────── -->
+  <div id="status-container"></div>
+
+  <!-- ── GitHub Config ─────────────────────────────────────────── -->
+  <div class="card">
+    <h2>GitHub Configuration</h2>
+    <div class="row-3">
+      <div class="field">
+        <label for="gh-repo">Repository <span class="req">*</span></label>
+        <input type="text" id="gh-repo" placeholder="owner/repo-name" />
+        <small>e.g. <code>bsc-lt/corpus-data</code></small>
+      </div>
+      <div class="field">
+        <label for="gh-branch">Branch</label>
+        <input type="text" id="gh-branch" value="main" />
+      </div>
+      <div class="field">
+        <label for="gh-token">Personal Access Token <span class="req">*</span></label>
+        <input type="password" id="gh-token" placeholder="ghp_…" autocomplete="off" />
+        <small>Needs <code>contents: write</code>. Stored in session only.</small>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Tabs ──────────────────────────────────────────────────── -->
+  <div class="card" style="padding-bottom:8px">
+    <nav class="tab-nav" id="tab-nav">
+      <button class="tab-btn active" data-tab="identity">1 · Identity</button>
+      <button class="tab-btn" data-tab="provenance">2 · Provenance</button>
+      <button class="tab-btn" data-tab="content">3 · Content</button>
+      <button class="tab-btn" data-tab="classification">4 · Classification</button>
+      <button class="tab-btn" data-tab="advanced">5 · Advanced</button>
+      <button class="tab-btn" data-tab="type-specific">6 · Type-Specific</button>
+    </nav>
+
+    <!-- ── Tab 1: Identity ──────────────────────────────────────── -->
+    <div id="tab-identity" class="tab-panel active">
+      <div class="row-2">
+        <div class="field">
+          <label for="dataset-name">Dataset Name <span class="req">*</span></label>
+          <input type="text" id="dataset-name" placeholder="e.g. common-crawl" />
+          <small>Lowercase, hyphens allowed. Used to build the identifier.</small>
+        </div>
+        <div class="field">
+          <label for="internal-type">Internal Type <span class="req">*</span></label>
+          <select id="internal-type">
+            <option value="">— select —</option>
+            <option>Text</option>
+            <option>Parallel</option>
+            <option>Speech</option>
+            <option>Vision</option>
+            <option>Multimodal</option>
+          </select>
+        </div>
+      </div>
+      <div class="row-2">
+        <div class="field">
+          <label for="dataset-date">Download / Creation Date <span class="req">*</span></label>
+          <input type="date" id="dataset-date" />
+        </div>
+        <div class="field">
+          <label for="official-version">Official Version</label>
+          <input type="text" id="official-version" placeholder="e.g. v1.0, 2024-03" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Languages <span class="req">*</span></label>
+        <div class="ms-wrap" id="ms-languages"></div>
+        <small>ISO 639-1 codes. Special: <code>mx</code> = multilingual, <code>px</code> = parallel multilingual.</small>
+      </div>
+
+      <div class="id-preview">
+        <h3>Auto-generated fields</h3>
+        <div class="row-3" style="margin-top:8px">
+          <div class="field">
+            <label>Identifier</label>
+            <input type="text" id="id-identifier" readonly />
+          </div>
+          <div class="field">
+            <label>Source</label>
+            <input type="text" id="id-source" readonly />
+          </div>
+          <div class="field">
+            <label>Corpus</label>
+            <input type="text" id="id-corpus" readonly />
+          </div>
+        </div>
+        <small style="margin-top:4px">Format: <code>&lt;name&gt;_&lt;lang1-lang2&gt;_&lt;YYYYMMDD&gt;</code></small>
+      </div>
+    </div>
+
+    <!-- ── Tab 2: Provenance ─────────────────────────────────────── -->
+    <div id="tab-provenance" class="tab-panel">
+      <div class="row-2">
+        <div class="field">
+          <label for="provider">Provider <span class="req">*</span></label>
+          <input type="text" id="provider" placeholder="e.g. BSC, Hugging Face, Common Crawl" />
+        </div>
+        <div class="field">
+          <label for="provider-url">Provider URL</label>
+          <input type="url" id="provider-url" placeholder="https://…" />
+        </div>
+      </div>
+      <div class="row-2">
+        <div class="field">
+          <label for="source-url">Source / Download URL</label>
+          <input type="url" id="source-url" placeholder="https://…" />
+        </div>
+        <div class="field">
+          <label for="reference-paper">Reference Paper URL</label>
+          <input type="url" id="reference-paper" placeholder="https://arxiv.org/…" />
+        </div>
+      </div>
+      <div class="field" id="release-url-field" style="display:none">
+        <label for="release-url">BSC Release URL</label>
+        <input type="url" id="release-url" placeholder="https://…" />
+        <small>Shown because provider is BSC. Link to where BSC releases this dataset.</small>
+      </div>
+    </div>
+
+    <!-- ── Tab 3: Content ───────────────────────────────────────── -->
+    <div id="tab-content" class="tab-panel">
+      <div class="field">
+        <label for="description">Description <span class="req">*</span></label>
+        <textarea id="description" rows="3" placeholder="Brief description of the data content, origin, and purpose."></textarea>
+      </div>
+      <div class="row-2">
+        <div class="field">
+          <label for="domain">Domain <span class="req">*</span></label>
+          <select id="domain">
+            <option value="">— select —</option>
+            <option>Arts: Literature, Music, Cinema, Poetry, etc.</option>
+            <option>Computer: Software, Cybersecurity, etc.</option>
+            <option>Finance/Economy/Politics</option>
+            <option>General: Generic domain</option>
+            <option>Journalistic: News, Editorials, etc.</option>
+            <option>Legal: Law, Administration, Patents, Regulations, etc.</option>
+            <option>Porn/Toxic/Harmful</option>
+            <option>Science/Technical: Medicine, Biology, Physics, Environment, etc.</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="level">Level <span class="req">*</span></label>
+          <select id="level">
+            <option value="">— select —</option>
+            <option>Document</option>
+            <option>Paragraph</option>
+            <option>Segment</option>
+            <option>Sentence</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Format — hidden for Speech (handled in tab 6) -->
+      <div id="format-standard-wrap">
+        <div class="row-2">
+          <div class="field">
+            <label for="format">Format <span class="req">*</span></label>
+            <select id="format">
+              <option value="">— select —</option>
+              <option>json</option><option>jsonl</option><option>txt</option>
+              <option>csv</option><option>tsv</option><option>xml</option>
+              <option>warc</option><option>wet</option><option>parquet</option>
+              <option>tmx</option><option>html</option><option>pdf</option>
+              <option value="other">other…</option>
+            </select>
+          </div>
+          <div class="field" id="format-other-wrap" style="display:none">
+            <label for="format-other">Specify Format</label>
+            <input type="text" id="format-other" placeholder="e.g. ndjson" />
+          </div>
+          <div class="field">
+            <label for="encoding">Encoding</label>
+            <input type="text" id="encoding" value="utf-8" />
+          </div>
+        </div>
+      </div>
+
+      <div class="row-2">
+        <div class="field">
+          <label for="size-gb">Size (GB)</label>
+          <input type="number" id="size-gb" min="0" step="0.01" placeholder="e.g. 1.5" />
+        </div>
+        <div class="field">
+          <label for="size-tokens">Size (M tokens)</label>
+          <input type="number" id="size-tokens" min="0" step="1" placeholder="e.g. 34000" />
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Tab 4: Classification ─────────────────────────────────── -->
+    <div id="tab-classification" class="tab-panel">
+      <div class="field">
+        <label>License(s) <span class="req">*</span></label>
+        <div class="ms-wrap" id="ms-licenses"></div>
+        <small>Select all that apply. Some choices will reveal an additional details field below.</small>
+      </div>
+      <div class="conditional" id="specific-license-wrap">
+        <div class="field">
+          <label for="specific-license">Specific License Detail <span class="req">*</span></label>
+          <input type="text" id="specific-license" placeholder="URL, wording, or drive link…" />
+          <small id="specific-license-hint"></small>
+        </div>
+      </div>
+
+      <div class="field" style="margin-top:14px">
+        <label>Projects</label>
+        <div class="ms-wrap" id="ms-projects"></div>
+      </div>
+
+      <div class="field" style="margin-top:14px">
+        <label>Applications</label>
+        <div class="ms-wrap" id="ms-applications"></div>
+      </div>
+    </div>
+
+    <!-- ── Tab 5: Advanced ───────────────────────────────────────── -->
+    <div id="tab-advanced" class="tab-panel">
+
+      <!-- Aggregated -->
+      <div class="field">
+        <label for="aggregated-status">Aggregated?</label>
+        <select id="aggregated-status">
+          <option value="No">No</option>
+          <option value="Yes">Yes — built from other corpora</option>
+        </select>
+      </div>
+      <div class="conditional" id="aggregated-detail">
+        <div class="field">
+          <label for="aggregated-sources">Source Datasets (comma-separated identifiers)</label>
+          <input type="text" id="aggregated-sources" placeholder="dataset-a_en_20240101, dataset-b_es_20230615" />
+        </div>
+      </div>
+
+      <!-- Annotated -->
+      <div class="field" style="margin-top:14px">
+        <label for="annotated-status">Annotated?</label>
+        <select id="annotated-status">
+          <option value="No">No</option>
+          <option value="Yes">Yes — contains labels or annotations</option>
+        </select>
+      </div>
+      <div class="conditional" id="annotated-detail">
+        <div class="row-2">
+          <div class="field">
+            <label for="annotated-mode">Annotation Mode</label>
+            <select id="annotated-mode">
+              <option value="">— select —</option>
+              <option>Manual</option><option>Automatic</option>
+              <option>Hybrid</option><option>Other</option>
+            </select>
+          </div>
+        </div>
+        <div class="row-2">
+          <div class="field">
+            <label for="annotated-guidelines">Guidelines (URL or path)</label>
+            <input type="text" id="annotated-guidelines" placeholder="https://…" />
+          </div>
+          <div class="field">
+            <label for="annotated-documentation">Documentation (URL or path)</label>
+            <input type="text" id="annotated-documentation" placeholder="https://…" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="annotated-sources">Seed Datasets (comma-separated identifiers)</label>
+          <input type="text" id="annotated-sources" placeholder="source-dataset_en_20240101" />
+        </div>
+      </div>
+
+      <!-- Scripts -->
+      <div class="field" style="margin-top:14px">
+        <label>Download / Processing Scripts</label>
+        <small>Commands used to obtain or prepare the data.</small>
+        <div class="scripts-list" id="scripts-list" style="margin-top:8px"></div>
+        <button class="btn-icon" id="add-script" style="margin-top:6px">+ Add command</button>
+      </div>
+
+      <!-- Language Metadata -->
+      <div class="field" id="lang-meta-section" style="margin-top:14px;display:none">
+        <label>Language Metadata</label>
+        <small>Optionally specify variety and authenticity per language.</small>
+        <table class="lang-meta-table" id="lang-meta-table">
+          <thead><tr>
+            <th>Code</th><th>Full Name</th><th>Variety</th><th>Authenticity</th>
+          </tr></thead>
+          <tbody id="lang-meta-body"></tbody>
+        </table>
+      </div>
+
+      <!-- Comments -->
+      <div class="field" style="margin-top:14px">
+        <label for="comments">Comments</label>
+        <textarea id="comments" rows="2" placeholder="Any additional notes, caveats, or context…"></textarea>
+      </div>
+    </div>
+
+    <!-- ── Tab 6: Type-Specific ──────────────────────────────────── -->
+    <div id="tab-type-specific" class="tab-panel">
+      <div id="ts-placeholder" style="color:var(--muted);padding:16px 0">
+        Select an <strong>Internal Type</strong> in Tab 1 to reveal type-specific fields.
+      </div>
+
+      <!-- TEXT -->
+      <div id="ts-text" style="display:none">
+        <h3 style="font-size:13px;margin-bottom:10px;color:var(--muted)">Text Corpus — Processing Status</h3>
+        <div class="row-2">
+          <label style="display:flex;gap:8px;align-items:center;cursor:pointer">
+            <input type="checkbox" id="sh-cleaning" /> Cleaning applied
+          </label>
+          <label style="display:flex;gap:8px;align-items:center;cursor:pointer">
+            <input type="checkbox" id="sh-dedup" /> Deduplication applied
+          </label>
+          <label style="display:flex;gap:8px;align-items:center;cursor:pointer">
+            <input type="checkbox" id="sh-porn" /> Porn classifier applied
+          </label>
+          <label style="display:flex;gap:8px;align-items:center;cursor:pointer">
+            <input type="checkbox" id="sh-abusive" /> Abusive-language classifier applied
+          </label>
+        </div>
+      </div>
+
+      <!-- PARALLEL -->
+      <div id="ts-parallel" style="display:none">
+        <h3 style="font-size:13px;margin-bottom:10px;color:var(--muted)">Parallel Corpus</h3>
+        <div class="row-3">
+          <div class="field">
+            <label for="sh-source-lang">Source Language</label>
+            <input type="text" id="sh-source-lang" placeholder="e.g. en" maxlength="6" />
+          </div>
+          <div class="field">
+            <label for="sh-translation-quality">Translation Quality</label>
+            <select id="sh-translation-quality">
+              <option value="">— select —</option>
+              <option>Human</option>
+              <option>Machine with human in the loop</option>
+              <option>Machine with no human in the loop</option>
+              <option>Unknown</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="sh-alignment">Alignment</label>
+            <select id="sh-alignment">
+              <option value="">— select —</option>
+              <option>Human alignment</option>
+              <option>Automatic alignment</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- SPEECH -->
+      <div id="ts-speech" style="display:none">
+        <h3 style="font-size:13px;margin-bottom:10px;color:var(--muted)">Speech Corpus — Formats</h3>
+        <small style="color:var(--muted)">Format field in Tab 3 is overridden by these selections.</small>
+        <div class="row-3" style="margin-top:8px">
+          <div class="field">
+            <label for="speech-audio">Audio Format <span class="req">*</span></label>
+            <select id="speech-audio">
+              <option value="">— select —</option>
+              <option>mp3</option><option>mp4</option><option>wav</option>
+              <option>m4a</option><option>ts</option><option>flac</option><option>tar</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="speech-transcr">Transcriptions Format</label>
+            <select id="speech-transcr">
+              <option value="">— select —</option>
+              <option>json</option><option>jsonl</option><option>txt</option>
+              <option>csv</option><option>tsv</option><option>xml</option>
+              <option>No transcriptions</option><option>In metadata</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="speech-meta-fmt">Metadata Format</label>
+            <select id="speech-meta-fmt">
+              <option value="">— select —</option>
+              <option>json</option><option>jsonl</option><option>csv</option>
+              <option>tsv</option><option>xml</option><option>parquet</option>
+            </select>
+          </div>
+        </div>
+        <div class="row-2" style="margin-top:8px">
+          <div class="field">
+            <label for="sh-anonimization">Anonymisation Level</label>
+            <div class="ms-wrap" id="ms-anon"></div>
+          </div>
+          <div class="field">
+            <label for="sh-alignment-level">Alignment Level</label>
+            <select id="sh-alignment-level">
+              <option value="">— select —</option>
+              <option>Sentence</option><option>Word</option>
+              <option>Token</option><option>Phoneme</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- VISION -->
+      <div id="ts-vision" style="display:none">
+        <h3 style="font-size:13px;margin-bottom:10px;color:var(--muted)">Vision Corpus</h3>
+        <div class="field">
+          <label>Visual Domains</label>
+          <div class="ms-wrap" id="ms-visual-domains"></div>
+        </div>
+        <div class="field" style="margin-top:12px">
+          <label>Visual Sub-domains</label>
+          <div class="ms-wrap" id="ms-visual-subdomains"></div>
+        </div>
+      </div>
+
+      <!-- MULTIMODAL -->
+      <div id="ts-multimodal" style="display:none">
+        <div class="alert alert-info">
+          Multimodal datasets combine multiple modalities. Please use the Comments field (Tab 5)
+          to describe the modality mix, and fill in the most relevant classification fields above.
+        </div>
+      </div>
+    </div>
+  </div><!-- end card -->
+
+  <!-- ── Action Bar ─────────────────────────────────────────────── -->
+  <div class="action-bar">
+    <button class="btn btn-outline" id="btn-preview">👁 Preview JSON</button>
+    <button class="btn btn-outline" id="btn-download">⬇ Download JSON</button>
+    <button class="btn btn-primary" id="btn-submit">🚀 Submit to GitHub</button>
+  </div>
+
+</div><!-- end page -->
+
+<!-- ── Preview Modal ───────────────────────────────────────────── -->
+<div id="modal-preview" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h2>JSON Preview</h2>
+      <button class="modal-close" id="modal-close">×</button>
+    </div>
+    <div class="modal-body">
+      <pre id="json-preview-content"></pre>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" id="modal-download">⬇ Download</button>
+      <button class="btn btn-primary" id="modal-submit">🚀 Submit to GitHub</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════
+//  DATA CONSTANTS
+// ═══════════════════════════════════════════════════════════════════
+
+const LANGUAGES = {"ab":"Abkhaz","aa":"Afar","af":"Afrikaans","ak":"Akan","sq":"Albanian","am":"Amharic","ar":"Arabic","an":"Aragonese","arn":"Aranese","aran":"Aranese","hy":"Armenian","as":"Assamese","ast":"Asturian","av":"Avaric","ae":"Avestan","ay":"Aymara","az":"Azerbaijani","bm":"Bambara","ba":"Bashkir","eu":"Basque","be":"Belarusian","bn":"Bengali","bh":"Bihari","bi":"Bislama","bs":"Bosnian","br":"Breton","bg":"Bulgarian","my":"Burmese","ca":"Catalan","ch":"Chamorro","ce":"Chechen","code":"Code","ny":"Chichewa","zh":"Chinese","cv":"Chuvash","kw":"Cornish","co":"Corsican","cr":"Cree","hr":"Croatian","cs":"Czech","da":"Danish","nl":"Dutch","dz":"Dzongkha","en":"English","eo":"Esperanto","et":"Estonian","ee":"Ewe","fo":"Faroese","fj":"Fijian","fi":"Finnish","fr":"French","ff":"Fula","gl":"Galician","ka":"Georgian","de":"German","el":"Greek","gn":"Guaraní","gu":"Gujarati","ht":"Haitian","ha":"Hausa","he":"Hebrew","hz":"Herero","hi":"Hindi","ho":"Hiri Motu","hu":"Hungarian","ia":"Interlingua","id":"Indonesian","ie":"Interlingue","ga":"Irish","ig":"Igbo","ik":"Inupiaq","io":"Ido","is":"Icelandic","it":"Italian","iu":"Inuktitut","ja":"Japanese","jv":"Javanese","kl":"Kalaallisut","kn":"Kannada","kr":"Kanuri","ks":"Kashmiri","kk":"Kazakh","km":"Khmer","ki":"Kikuyu","rw":"Kinyarwanda","ky":"Kyrgyz","kv":"Komi","kg":"Kongo","ko":"Korean","ku":"Kurdish","kj":"Kwanyama","la":"Latin","lb":"Luxembourgish","lg":"Luganda","li":"Limburgish","ln":"Lingala","lo":"Lao","lt":"Lithuanian","lu":"Luba-Katanga","lv":"Latvian","gv":"Manx","mk":"Macedonian","mg":"Malagasy","ms":"Malay","ml":"Malayalam","mt":"Maltese","mi":"Māori","mr":"Marathi","mh":"Marshallese","mn":"Mongolian","na":"Nauru","nv":"Navajo","nb":"Norwegian Bokmål","nd":"North Ndebele","ne":"Nepali","ng":"Ndonga","nn":"Norwegian Nynorsk","no":"Norwegian","ii":"Nuosu","nr":"South Ndebele","oc":"Occitan","oj":"Ojibwe","cu":"Old Church Slavonic","om":"Oromo","or":"Oriya","os":"Ossetian","pa":"Punjabi","pi":"Pāli","fa":"Persian","pl":"Polish","ps":"Pashto","pt":"Portuguese","qu":"Quechua","rm":"Romansh","rn":"Kirundi","ro":"Romanian","rom":"Romani","ru":"Russian","sa":"Sanskrit","sc":"Sardinian","sd":"Sindhi","se":"Northern Sami","sm":"Samoan","sg":"Sango","sh":"Serbo-Croatian","sr":"Serbian","gd":"Scottish Gaelic","sn":"Shona","si":"Sinhala","sk":"Slovak","sl":"Slovene","so":"Somali","st":"Southern Sotho","es":"Spanish","su":"Sundanese","sw":"Swahili","ss":"Swati","sv":"Swedish","ta":"Tamil","te":"Telugu","tg":"Tajik","th":"Thai","ti":"Tigrinya","bo":"Tibetan","tk":"Turkmen","tl":"Tagalog","tn":"Tswana","to":"Tonga","tr":"Turkish","ts":"Tsonga","tt":"Tatar","tw":"Twi","ty":"Tahitian","ug":"Uyghur","uk":"Ukrainian","ur":"Urdu","uz":"Uzbek","ve":"Venda","vi":"Vietnamese","vo":"Volapük","wa":"Walloon","cy":"Welsh","wo":"Wolof","fy":"Western Frisian","xh":"Xhosa","yi":"Yiddish","yo":"Yoruba","za":"Zhuang","zgh":"Standard Moroccan Tamazight","zu":"Zulu","mx":"Multilingual","px":"Parallel Multilingual","ace":"Achinese","ady":"Adyghe","als":"Alemannic","ceb":"Cebuano","ckb":"Central Kurdish","dsb":"Lower Sorbian","eml":"Emilian-Romagnol","ext":"Extremaduran","fur":"Friulian","gag":"Gagauz","gan":"Gan Chinese","hak":"Hakka Chinese","haw":"Hawaiian","hsb":"Upper Sorbian","ilo":"Iloko","inh":"Ingush","kab":"Kabyle","lad":"Ladino","lij":"Ligurian","lmo":"Lombard","mai":"Maithili","min":"Minangkabau","mwl":"Mirandese","nap":"Neapolitan","nds":"Low German","new":"Newari","nso":"Northern Sotho","pms":"Piedmontese","rue":"Rusyn","sco":"Scots","scn":"Sicilian","szl":"Silesian","tcy":"Tulu","vec":"Venetian","vep":"Veps","war":"Waray","wuu":"Wu Chinese"};
+
+const LANG_OPTS = Object.entries(LANGUAGES)
+  .sort((a,b) => a[1].localeCompare(b[1]))
+  .map(([code, name]) => ({ value: code, label: `${name} (${code})` }));
+
+const LICENSES = ["Academic Free License 3.0","Apache 2.0","BSC Data Sharing Agreement","BSD 2-Clause","BSD 3-Clause","CC BY 3.0","CC BY 4.0","CC BY 2.0 FR","CC BY 2.0 UK","CC BY-NC 2.0","CC BY-NC 4.0","CC BY-NC-ND 4.0","CC BY-NC-SA 3.0","CC BY-NC-SA 4.0","CC BY-SA 3.0","CC BY-SA 4.0","CC0 1.0","CLARIN-ACA-NC","CLARIN.SI License ACA ID-BY-NC-INF-NORED 1.0","EUPL","EURLEX","GNU Free Documentation v1.2","MIT","NLOD 2.0","Not published","Not specified","0BSD","ODbL","ODC-BY","Open Data","Open Under PSI","Other","Public Domain","RSA-MD","Specific Terms of Agreement","Specific wording","WTFPL"];
+const LICENSE_TRIGGERS = new Set(["Other","BSC Data Sharing Agreement","Specific Terms of Agreement","Specific wording"]);
+const LICENSE_HINTS = {"BSC Data Sharing Agreement":"Drive URL for the BSC Data Sharing Agreement","Specific Terms of Agreement":"URL for the specific Terms of Agreement","Specific wording":"Paste the specific license wording","Other":"Describe the license or link to it"};
+
+const PROJECTS = ["CREXDATA","ALIA","AINA","ILENIA","TRAIN","NextProcurement","OpenEuroLLM","LLMs4EU","Plan-TL","No project","Other"];
+const APPLICATIONS = ["Language Modelling","Translation","Speech","Evaluation","Instruction Tuning","Conversational","Fill-Mask","Question Answering","Sentence Similarity","Summarization","Table Question Answering","Text Classification","Text Generation","Token Classification","Zero-Shot Classification","ASR","TTS","Audio Classification","Audio2Audio"];
+const VISUAL_DOMAINS = ["OCR","Grounding","Generic image-text pairs","Knowledge data","3D spatial understanding","Visual reasoning","Video","GUI"];
+const VISUAL_SUBDOMAINS = ["Multi-frame sequences","Audio-visual","Point clouds","Medical imaging","Satellite/Remote sensing","Object detection/segmentation","Facial recognition/analysis","Scene understanding","Document understanding","Chart/graph understanding","Diagram/technical drawing understanding","Synthetic data","Augmented reality/Virtual reality","Multi-scale","Bounding boxes annotation","Segmentation masks annotation","Keypoints annotation","Captions annotation","QA pairs annotation","Free-form text annotation","Multiple choice annotation","Classification labels annotation","3D annotations","Temporal annotations","Depth estimation","Motion detection","Gesture recognition","Pose estimation","Activity recognition","Emotion recognition"];
+const ANON_OPTS = [{ value:"Transcriptions", label:"Transcriptions" }, { value:"Audios", label:"Audios" }];
+
+// ═══════════════════════════════════════════════════════════════════
+//  MULTI-SELECT COMPONENT
+// ═══════════════════════════════════════════════════════════════════
+
+class MultiSelect {
+  constructor(containerId, options, placeholder='Select…') {
+    this.el = document.getElementById(containerId);
+    this.options = options; // [{value, label}] or string[]
+    this.opts = options.map(o => typeof o === 'string' ? {value:o, label:o} : o);
+    this.selected = [];
+    this.placeholder = placeholder;
+    this.open = false;
+    this._build();
+  }
+
+  _build() {
+    this.el.innerHTML = '';
+
+    // Trigger button
+    this.trigger = document.createElement('button');
+    this.trigger.type = 'button';
+    this.trigger.className = 'ms-trigger';
+    this.trigger.innerHTML = `<span class="ms-label">${this.placeholder}</span><span class="arrow">▾</span>`;
+    this.trigger.addEventListener('click', () => this._toggle());
+
+    // Dropdown
+    this.dropdown = document.createElement('div');
+    this.dropdown.className = 'ms-dropdown';
+
+    // Search input
+    this.search = document.createElement('input');
+    this.search.className = 'ms-search';
+    this.search.placeholder = 'Filter options…';
+    this.search.addEventListener('input', () => this._filter(this.search.value));
+    this.dropdown.appendChild(this.search);
+
+    // Options
+    this.optsContainer = document.createElement('div');
+    this._renderOpts(this.opts);
+    this.dropdown.appendChild(this.optsContainer);
+
+    // Tags
+    this.tagsEl = document.createElement('div');
+    this.tagsEl.className = 'ms-tags';
+
+    this.el.appendChild(this.trigger);
+    this.el.appendChild(this.dropdown);
+    this.el.appendChild(this.tagsEl);
+
+    // Close on outside click
+    document.addEventListener('click', e => {
+      if (!this.el.contains(e.target)) this._close();
+    });
+  }
+
+  _renderOpts(opts) {
+    this.optsContainer.innerHTML = '';
+    opts.forEach(opt => {
+      const row = document.createElement('div');
+      row.className = 'ms-option';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.id = `ms-${this.el.id}-${opt.value.replace(/\s+/g,'_')}`;
+      cb.value = opt.value;
+      cb.checked = this.selected.includes(opt.value);
+      cb.addEventListener('change', () => {
+        if (cb.checked) this.selected.push(opt.value);
+        else this.selected = this.selected.filter(v => v !== opt.value);
+        this._updateTrigger();
+        this._updateTags();
+        this._onChange();
+      });
+      const lbl = document.createElement('label');
+      lbl.htmlFor = cb.id;
+      lbl.textContent = opt.label;
+      row.appendChild(cb);
+      row.appendChild(lbl);
+      this.optsContainer.appendChild(row);
+    });
+  }
+
+  _filter(q) {
+    const filtered = this.opts.filter(o => o.label.toLowerCase().includes(q.toLowerCase()));
+    this._renderOpts(filtered);
+  }
+
+  _toggle() { this.open ? this._close() : this._open(); }
+  _open()  { this.open = true;  this.dropdown.classList.add('open'); this.search.focus(); }
+  _close() { this.open = false; this.dropdown.classList.remove('open'); }
+
+  _updateTrigger() {
+    const n = this.selected.length;
+    const lbl = n === 0 ? this.placeholder : `${n} selected`;
+    this.trigger.querySelector('.ms-label').textContent = lbl;
+  }
+
+  _updateTags() {
+    this.tagsEl.innerHTML = '';
+    this.selected.forEach(v => {
+      const opt = this.opts.find(o => o.value === v);
+      const tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.textContent = opt ? opt.label : v;
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.innerHTML = '×';
+      rm.title = 'Remove';
+      rm.addEventListener('click', e => {
+        e.stopPropagation();
+        this.selected = this.selected.filter(x => x !== v);
+        this._updateTrigger();
+        this._updateTags();
+        this._onChange();
+        // Uncheck in dropdown
+        const cb = this.optsContainer.querySelector(`input[value="${CSS.escape(v)}"]`);
+        if (cb) cb.checked = false;
+      });
+      tag.appendChild(rm);
+      this.tagsEl.appendChild(tag);
+    });
+  }
+
+  _onChange() { if (this._changeHandler) this._changeHandler(this.selected); }
+
+  onChange(fn) { this._changeHandler = fn; return this; }
+
+  setError(yes) { this.trigger.classList.toggle('error', yes); }
+
+  getSelected() { return [...this.selected]; }
+
+  setSelected(vals) {
+    this.selected = [...vals];
+    this._updateTrigger();
+    this._updateTags();
+    this._renderOpts(this.opts);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  MULTI-SELECT INSTANCES
+// ═══════════════════════════════════════════════════════════════════
+
+const msLanguages    = new MultiSelect('ms-languages',    LANG_OPTS,      'Select language(s)…');
+const msLicenses     = new MultiSelect('ms-licenses',     LICENSES,       'Select license(s)…');
+const msProjects     = new MultiSelect('ms-projects',     PROJECTS,       'Select project(s)…');
+const msApplications = new MultiSelect('ms-applications', APPLICATIONS,   'Select application(s)…');
+const msVisualDomains    = new MultiSelect('ms-visual-domains',    VISUAL_DOMAINS,    'Select visual domain(s)…');
+const msVisualSubdomains = new MultiSelect('ms-visual-subdomains', VISUAL_SUBDOMAINS, 'Select visual sub-domain(s)…');
+const msAnon = new MultiSelect('ms-anon', ANON_OPTS, 'Select anonymisation target(s)…');
+
+// ═══════════════════════════════════════════════════════════════════
+//  SCRIPTS LIST
+// ═══════════════════════════════════════════════════════════════════
+
+let scriptEntries = [];
+function renderScripts() {
+  const list = document.getElementById('scripts-list');
+  list.innerHTML = '';
+  scriptEntries.forEach((val, i) => {
+    const row = document.createElement('div');
+    row.className = 'script-row';
+    const inp = document.createElement('input');
+    inp.type = 'text'; inp.value = val; inp.placeholder = 'e.g. wget https://… -O data.tar.gz';
+    inp.addEventListener('input', () => { scriptEntries[i] = inp.value; });
+    const del = document.createElement('button');
+    del.className = 'btn-icon'; del.type = 'button'; del.textContent = '×';
+    del.addEventListener('click', () => { scriptEntries.splice(i, 1); renderScripts(); });
+    row.appendChild(inp); row.appendChild(del);
+    list.appendChild(row);
+  });
+}
+document.getElementById('add-script').addEventListener('click', () => {
+  scriptEntries.push(''); renderScripts();
+});
+
+// ═══════════════════════════════════════════════════════════════════
+//  IDENTIFIER AUTO-COMPUTE
+// ═══════════════════════════════════════════════════════════════════
+
+function updateIdentifier() {
+  const name  = document.getElementById('dataset-name').value.trim().toLowerCase().replace(/\s+/g,'-');
+  const date  = document.getElementById('dataset-date').value.replace(/-/g,'');
+  const langs = msLanguages.getSelected();
+  const langStr = langs.join('-');
+  const identifier = name && langStr && date ? `${name}_${langStr}_${date}` : '';
+  document.getElementById('id-identifier').value = identifier;
+  document.getElementById('id-source').value    = name;
+  document.getElementById('id-corpus').value    = name && langStr ? `${name}_${langStr}` : '';
+}
+document.getElementById('dataset-name').addEventListener('input', updateIdentifier);
+document.getElementById('dataset-date').addEventListener('change', updateIdentifier);
+msLanguages.onChange(langs => {
+  updateIdentifier();
+  updateLangMetaTable(langs);
+});
+
+// ═══════════════════════════════════════════════════════════════════
+//  LANGUAGE METADATA TABLE
+// ═══════════════════════════════════════════════════════════════════
+
+function updateLangMetaTable(langs) {
+  const section = document.getElementById('lang-meta-section');
+  const tbody   = document.getElementById('lang-meta-body');
+  section.style.display = langs.length ? 'block' : 'none';
+  tbody.innerHTML = '';
+  langs.forEach(code => {
+    const fullName = LANGUAGES[code] || code;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><span class="lang-code">${code}</span></td>
+      <td>${fullName}</td>
+      <td><input type="text" id="lv-${code}" placeholder="e.g. pt_br" style="min-width:80px" /></td>
+      <td>
+        <select id="la-${code}">
+          <option value="">—</option>
+          <option>Authentic</option>
+          <option>Synthetic</option>
+        </select>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  CONDITIONAL FIELDS
+// ═══════════════════════════════════════════════════════════════════
+
+// Internal type → specific section
+document.getElementById('internal-type').addEventListener('change', function() {
+  const t = this.value;
+  ['text','parallel','speech','vision','multimodal'].forEach(id => {
+    document.getElementById(`ts-${id}`).style.display = 'none';
+  });
+  document.getElementById('ts-placeholder').style.display = t ? 'none' : 'block';
+  if (t) document.getElementById(`ts-${t.toLowerCase()}`).style.display = 'block';
+
+  // Speech hides the standard format row
+  const standardFmt = document.getElementById('format-standard-wrap');
+  standardFmt.style.display = t === 'Speech' ? 'none' : 'block';
+});
+
+// Format → "other" text field
+document.getElementById('format').addEventListener('change', function() {
+  document.getElementById('format-other-wrap').style.display =
+    this.value === 'other' ? 'block' : 'none';
+});
+
+// Provider → BSC release URL
+document.getElementById('provider').addEventListener('input', function() {
+  document.getElementById('release-url-field').style.display =
+    this.value.toLowerCase().trim() === 'bsc' ? 'block' : 'none';
+});
+
+// Licenses → specific license detail
+msLicenses.onChange(selected => {
+  const needs = selected.some(l => LICENSE_TRIGGERS.has(l));
+  const wrap  = document.getElementById('specific-license-wrap');
+  wrap.classList.toggle('show', needs);
+  if (needs) {
+    const triggered = selected.find(l => LICENSE_TRIGGERS.has(l));
+    const hint = LICENSE_HINTS[triggered] || 'Provide additional details for this license';
+    document.getElementById('specific-license-hint').textContent = hint;
+  }
+});
+
+// Aggregated
+document.getElementById('aggregated-status').addEventListener('change', function() {
+  document.getElementById('aggregated-detail').classList.toggle('show', this.value === 'Yes');
+});
+
+// Annotated
+document.getElementById('annotated-status').addEventListener('change', function() {
+  document.getElementById('annotated-detail').classList.toggle('show', this.value === 'Yes');
+});
+
+// ═══════════════════════════════════════════════════════════════════
+//  TABS
+// ═══════════════════════════════════════════════════════════════════
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════
+//  JSON GENERATION
+// ═══════════════════════════════════════════════════════════════════
+
+function buildJSON() {
+  const name     = document.getElementById('dataset-name').value.trim().toLowerCase().replace(/\s+/g,'-');
+  const rawDate  = document.getElementById('dataset-date').value;
+  const date     = rawDate.replace(/-/g,'');
+  const langs    = msLanguages.getSelected();
+  const langStr  = langs.join('-');
+  const today    = new Date().toISOString().split('T')[0];
+  const itype    = document.getElementById('internal-type').value;
+
+  const identifier = `${name}_${langStr}_${date}`;
+  const source     = name;
+  const corpus     = `${name}_${langStr}`;
+
+  // Languages metadata
+  const langsMetadata = {};
+  langs.forEach(code => {
+    langsMetadata[code] = {
+      "full-name":    LANGUAGES[code] || code,
+      "variety":      (document.getElementById(`lv-${code}`) || {}).value || '',
+      "authenticity": (document.getElementById(`la-${code}`) || {}).value || '',
+    };
+  });
+
+  // Aggregated
+  const aggStatus = document.getElementById('aggregated-status').value;
+  const aggRaw    = document.getElementById('aggregated-sources').value.trim();
+  const aggregated = {
+    status: aggStatus,
+    source: aggStatus === 'Yes' ? aggRaw.split(',').map(s=>s.trim()).filter(Boolean) : []
+  };
+
+  // Annotated
+  const annStatus = document.getElementById('annotated-status').value;
+  const annSrcRaw = document.getElementById('annotated-sources').value.trim();
+  const annotated = {
+    status:        annStatus,
+    mode:          annStatus === 'Yes' ? document.getElementById('annotated-mode').value : '',
+    source:        annStatus === 'Yes' ? annSrcRaw.split(',').map(s=>s.trim()).filter(Boolean) : [],
+    guidelines:    annStatus === 'Yes' ? document.getElementById('annotated-guidelines').value.trim() : '',
+    documentation: annStatus === 'Yes' ? document.getElementById('annotated-documentation').value.trim() : '',
+  };
+
+  // Size
+  const sizeGbRaw  = document.getElementById('size-gb').value;
+  const sizeTokRaw = document.getElementById('size-tokens').value;
+  const sizeGb  = sizeGbRaw  ? parseFloat(sizeGbRaw)  : '';
+  const sizeTok = sizeTokRaw ? parseInt(sizeTokRaw, 10) : '';
+
+  // Format
+  let fmt;
+  if (itype === 'Speech') {
+    fmt = {
+      audios:          document.getElementById('speech-audio').value,
+      transcriptions:  document.getElementById('speech-transcr').value,
+      metadata:        document.getElementById('speech-meta-fmt').value,
+    };
+  } else {
+    const fmtVal = document.getElementById('format').value;
+    fmt = fmtVal === 'other' ? document.getElementById('format-other').value.trim() : fmtVal;
+  }
+
+  // Domain (keep short form matching legacy)
+  const domainFull = document.getElementById('domain').value;
+  const domain = domainFull.split(':')[0].trim();
+
+  // Licenses — specific detail
+  const selLics = msLicenses.getSelected();
+  const specificLicense = selLics.some(l => LICENSE_TRIGGERS.has(l))
+    ? document.getElementById('specific-license').value.trim()
+    : '';
+
+  // Specific header
+  let specificHeader = {};
+  if (itype === 'Text') {
+    specificHeader = {
+      cleaning_applied:                    document.getElementById('sh-cleaning').checked  ? 1 : 0,
+      deduplication_applied:               document.getElementById('sh-dedup').checked     ? 1 : 0,
+      porn_classifier_applied:             document.getElementById('sh-porn').checked      ? 1 : 0,
+      abusive_language_classifier_applied: document.getElementById('sh-abusive').checked   ? 1 : 0,
+    };
+  } else if (itype === 'Parallel') {
+    specificHeader = {
+      'source-language':    document.getElementById('sh-source-lang').value.trim(),
+      'translation-quality': document.getElementById('sh-translation-quality').value,
+      'alignment':          document.getElementById('sh-alignment').value,
+    };
+  } else if (itype === 'Speech') {
+    specificHeader = {
+      anonimization_level: msAnon.getSelected(),
+      alignment_level:     document.getElementById('sh-alignment-level').value,
+    };
+  } else if (itype === 'Vision') {
+    specificHeader = {
+      visual_domains:    msVisualDomains.getSelected(),
+      visual_subdomains: msVisualSubdomains.getSelected(),
+    };
+  }
+
+  return {
+    identifier,
+    source,
+    source_url:       document.getElementById('source-url').value.trim(),
+    corpus,
+    internal_version: 0,
+    official_version: document.getElementById('official-version').value.trim(),
+    reference_paper:  document.getElementById('reference-paper').value.trim(),
+    provider:         document.getElementById('provider').value.trim(),
+    provider_url:     document.getElementById('provider-url').value.trim(),
+    domain,
+    description:      document.getElementById('description').value.trim(),
+    license:          selLics,
+    specific_license: specificLicense,
+    release_url:      document.getElementById('release-url').value.trim(),
+    projects:         msProjects.getSelected(),
+    level:            document.getElementById('level').value,
+    format:           fmt,
+    encoding:         document.getElementById('encoding').value.trim() || 'utf-8',
+    size_gb:          sizeGb,
+    size_tokens:      sizeTok,
+    aggregated,
+    annotated,
+    applications:     msApplications.getSelected(),
+    metadating_date:  today,
+    languages:        langs,
+    languages_metadata: langsMetadata,
+    scripts:          scriptEntries.filter(s => s.trim()),
+    internal_type:    itype,
+    specific_header:  specificHeader,
+    comments:         document.getElementById('comments').value.trim(),
+    content:          [],
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  VALIDATION
+// ═══════════════════════════════════════════════════════════════════
+
+function validate() {
+  const errors = [];
+
+  const name  = document.getElementById('dataset-name').value.trim();
+  const date  = document.getElementById('dataset-date').value;
+  const itype = document.getElementById('internal-type').value;
+  const langs = msLanguages.getSelected();
+  const prov  = document.getElementById('provider').value.trim();
+  const desc  = document.getElementById('description').value.trim();
+  const dom   = document.getElementById('domain').value;
+  const level = document.getElementById('level').value;
+  const fmt   = document.getElementById('format').value;
+  const lics  = msLicenses.getSelected();
+
+  if (!name)        errors.push('Dataset Name is required (Tab 1)');
+  if (!date)        errors.push('Download / Creation Date is required (Tab 1)');
+  if (!itype)       errors.push('Internal Type is required (Tab 1)');
+  if (!langs.length) errors.push('At least one Language is required (Tab 1)');
+  if (!prov)        errors.push('Provider is required (Tab 2)');
+  if (!desc)        errors.push('Description is required (Tab 3)');
+  if (!dom)         errors.push('Domain is required (Tab 3)');
+  if (!level)       errors.push('Level is required (Tab 3)');
+  if (itype !== 'Speech' && !fmt && itype) {
+    errors.push('Format is required (Tab 3)');
+  }
+  if (itype === 'Speech' && !document.getElementById('speech-audio').value) {
+    errors.push('Audio Format is required for Speech type (Tab 6)');
+  }
+  if (!lics.length) errors.push('At least one License is required (Tab 4)');
+
+  const needsSpecific = lics.some(l => LICENSE_TRIGGERS.has(l));
+  if (needsSpecific && !document.getElementById('specific-license').value.trim()) {
+    errors.push('Specific License detail is required for the selected license (Tab 4)');
+  }
+
+  // Name format check
+  if (name && !/^[a-z0-9][a-z0-9\-]*$/.test(name)) {
+    errors.push('Dataset Name must be lowercase with hyphens only (Tab 1)');
+  }
+
+  return errors;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  STATUS HELPERS
+// ═══════════════════════════════════════════════════════════════════
+
+function showStatus(type, msg) {
+  const c = document.getElementById('status-container');
+  c.innerHTML = `<div class="alert alert-${type}">${msg}</div>`;
+  c.scrollIntoView({ behavior:'smooth', block:'nearest' });
+}
+function clearStatus() { document.getElementById('status-container').innerHTML = ''; }
+
+// ═══════════════════════════════════════════════════════════════════
+//  BASE64 UTF-8
+// ═══════════════════════════════════════════════════════════════════
+
+function toBase64(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  bytes.forEach(b => bin += String.fromCharCode(b));
+  return btoa(bin);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  GITHUB API COMMIT
+// ═══════════════════════════════════════════════════════════════════
+
+async function commitToGitHub(data) {
+  const token  = document.getElementById('gh-token').value.trim();
+  const repo   = document.getElementById('gh-repo').value.trim();
+  const branch = document.getElementById('gh-branch').value.trim() || 'main';
+
+  if (!token) { showStatus('error','GitHub token is required in the GitHub Configuration section.'); return; }
+  if (!repo)  { showStatus('error','Repository (owner/repo) is required in the GitHub Configuration section.'); return; }
+
+  const errors = validate();
+  if (errors.length) {
+    showStatus('error', `<strong>Validation failed:</strong><ul>${errors.map(e=>`<li>${e}</li>`).join('')}</ul>`);
+    return;
+  }
+
+  const json     = buildJSON();
+  const jsonStr  = JSON.stringify(json, null, 2);
+  const filename = `${json.identifier}.json`;
+  const path     = `staging/${filename}`;
+
+  const btn = document.getElementById('btn-submit');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Submitting…';
+  clearStatus();
+
+  try {
+    showStatus('info', `Checking for existing file at <code>${path}</code>…`);
+
+    // Check if file already exists (to get SHA for update)
+    let sha;
+    const checkResp = await fetch(
+      `https://api.github.com/repos/${repo}/contents/${path}?ref=${branch}`,
+      { headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' } }
+    );
+    if (checkResp.ok) {
+      const existing = await checkResp.json();
+      sha = existing.sha;
+      showStatus('info', `Updating existing file <code>${filename}</code>…`);
+    } else {
+      showStatus('info', `Creating new file <code>${filename}</code>…`);
+    }
+
+    const body = {
+      message: `feat(metadata): add ${filename} via web interface\n\nProvider: ${json.provider}\nType: ${json.internal_type}\nDomain: ${json.domain}`,
+      content: toBase64(jsonStr),
+      branch,
+    };
+    if (sha) body.sha = sha;
+
+    const resp = await fetch(
+      `https://api.github.com/repos/${repo}/contents/${path}`,
+      {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/vnd.github+json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      }
+    );
+
+    if (resp.ok) {
+      const result = await resp.json();
+      const htmlUrl = result.content?.html_url || `https://github.com/${repo}/blob/${branch}/${path}`;
+      showStatus('success',
+        `✅ <strong>Successfully committed!</strong><br>
+         File: <code>${filename}</code><br>
+         Path: <a href="${htmlUrl}" target="_blank" rel="noopener">${path}</a><br>
+         The daily sync workflow will transfer this to GPFS at 02:00 UTC.`
+      );
+    } else {
+      const err = await resp.json().catch(() => ({}));
+      const msg = err.message || resp.statusText;
+      if (resp.status === 401) {
+        showStatus('error', `❌ Authentication failed. Check your GitHub token has <code>contents: write</code> permission.`);
+      } else if (resp.status === 403) {
+        showStatus('error', `❌ Permission denied. Ensure your token has write access to <code>${repo}</code>.`);
+      } else {
+        showStatus('error', `❌ GitHub API error (${resp.status}): ${msg}`);
+      }
+    }
+  } catch (err) {
+    showStatus('error', `❌ Network error: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '🚀 Submit to GitHub';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  DOWNLOAD JSON
+// ═══════════════════════════════════════════════════════════════════
+
+function downloadJSON() {
+  const errors = validate();
+  if (errors.length) {
+    showStatus('error', `<strong>Fix these errors before downloading:</strong><ul>${errors.map(e=>`<li>${e}</li>`).join('')}</ul>`);
+    return;
+  }
+  const data     = buildJSON();
+  const jsonStr  = JSON.stringify(data, null, 2);
+  const filename = `${data.identifier}.json`;
+  const blob     = new Blob([jsonStr], { type: 'application/json' });
+  const url      = URL.createObjectURL(blob);
+  const a        = document.createElement('a');
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  PREVIEW MODAL
+// ═══════════════════════════════════════════════════════════════════
+
+function showPreview() {
+  const errors = validate();
+  if (errors.length) {
+    showStatus('error', `<strong>Fix these errors before previewing:</strong><ul>${errors.map(e=>`<li>${e}</li>`).join('')}</ul>`);
+    return;
+  }
+  const data = buildJSON();
+  document.getElementById('json-preview-content').textContent = JSON.stringify(data, null, 2);
+  document.getElementById('modal-preview').classList.remove('hidden');
+}
+
+document.getElementById('btn-preview').addEventListener('click', showPreview);
+document.getElementById('btn-download').addEventListener('click', downloadJSON);
+document.getElementById('btn-submit').addEventListener('click', () => commitToGitHub());
+document.getElementById('modal-close').addEventListener('click', () =>
+  document.getElementById('modal-preview').classList.add('hidden'));
+document.getElementById('modal-download').addEventListener('click', downloadJSON);
+document.getElementById('modal-submit').addEventListener('click', () => {
+  document.getElementById('modal-preview').classList.add('hidden');
+  commitToGitHub();
+});
+
+// Close modal on backdrop click
+document.getElementById('modal-preview').addEventListener('click', e => {
+  if (e.target === e.currentTarget)
+    document.getElementById('modal-preview').classList.add('hidden');
+});
+
+// Keyboard: close modal on Escape
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape')
+    document.getElementById('modal-preview').classList.add('hidden');
+});
+
+// ═══════════════════════════════════════════════════════════════════
+//  INITIALISE — restore config from sessionStorage
+// ═══════════════════════════════════════════════════════════════════
+
+(function init() {
+  const saved = sessionStorage.getItem('gh-config');
+  if (saved) {
+    try {
+      const cfg = JSON.parse(saved);
+      if (cfg.repo)   document.getElementById('gh-repo').value   = cfg.repo;
+      if (cfg.branch) document.getElementById('gh-branch').value = cfg.branch;
+    } catch (e) { /* ignore */ }
+  }
+})();
+
+// Persist non-secret config to sessionStorage on change
+['gh-repo','gh-branch'].forEach(id => {
+  document.getElementById(id).addEventListener('change', () => {
+    sessionStorage.setItem('gh-config', JSON.stringify({
+      repo:   document.getElementById('gh-repo').value,
+      branch: document.getElementById('gh-branch').value,
+    }));
+  });
+});
+</script>
+</body>
+</html>
